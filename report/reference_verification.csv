@@ -1,0 +1,16 @@
+key,status,primary_source
+scrwkv,Assigned baseline manuscript; proceedings not independently verified,https://arxiv.org/abs/2605.14926
+code,"Implementation/dataset source, not peer-reviewed literature",https://github.com/zhxhzy/SCRWKV
+deepcrack,Published conference/journal paper,https://doi.org/10.1016/j.neucom.2019.01.036
+deepcrackdata,"Implementation/dataset source, not peer-reviewed literature",https://github.com/yhlleo/DeepCrack
+tut,"Implementation/dataset source, not peer-reviewed literature",https://github.com/Karl1109/TUT
+vrwkv,Published conference/journal paper,https://proceedings.iclr.cc/paper_files/paper/2025/hash/ce65173b994cf7c925c71b482ee14a8d-Abstract-Conference.html
+scsegamba,Published conference/journal paper,https://openaccess.thecvf.com/content/CVPR2025/papers/Liu_SCSegamba_Lightweight_Structure-Aware_Vision_Mamba_for_Crack_Segmentation_in_Structures_CVPR_2025_paper.pdf
+augmix,Published conference/journal paper,https://openreview.net/forum?id=S1gmrxHFvB
+corruptions,Published conference/journal paper,https://openreview.net/forum?id=HJz6tiCqYm
+unet,Published conference/journal paper,https://doi.org/10.1007/978-3-319-24574-4_28
+fphbn,Published conference/journal paper,https://doi.org/10.1109/TITS.2019.2910595
+cldice,Published conference/journal paper,https://openaccess.thecvf.com/content/CVPR2021/html/Shit_clDice_-_A_Novel_Topology-Preserving_Loss_Function_for_Tubular_Structure_CVPR_2021_paper.html
+mixstyle,Published conference/journal paper,https://openreview.net/forum?id=6xHJ37MVxxp
+manyfaces,Published conference/journal paper,https://openaccess.thecvf.com/content/ICCV2021/papers/Hendrycks_The_Many_Faces_of_Robustness_A_Critical_Analysis_of_Out-of-Distribution_ICCV_2021_paper.pdf
+adamw,Published conference/journal paper,https://openreview.net/forum?id=Bkg6RiCqY7

@@ -1,0 +1,15 @@
+{
+  "tut": "/kaggle/input/datasets/abdullahgujjarr/tut-project/TUT",
+  "deep": "/kaggle/working/DeepCrack_cross_data",
+  "out": "/kaggle/working/TUT_cross_seed42_ep26",
+  "seed": 42,
+  "epochs": 26,
+  "size": 512,
+  "workers": 2,
+  "smoke": false,
+  "commit": "f3a1063f6043c769ef828c2ae95edf1029d76c40",
+  "manifest_sha256": "17800c3b57d59703e4502e0c0791fb9119c650d49354ca016dcf1864e21789b8",
+  "protocol": "Best clean TUT validation mIoU; test F1 at sigmoid .5; 100 thresholds ODS/OIS",
+  "adaptation": "Pure-PyTorch WKV replacement; fewer epochs than paper; one seed",
+  "target_data_usage": "DeepCrack test evaluation ONLY; no training/tuning/selection"
+}

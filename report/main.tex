@@ -1,0 +1,271 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage{cite,amsmath,amssymb,graphicx,booktabs,url,xcolor}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={Improving SCRWKV Robustness Through Corruption Augmentation},pdfauthor={Muhammad Abdullah, Taha Khan, and Rehan Ahmad}}
+\interdisplaylinepenalty=2500
+\begin{document}
+\title{Improving SCRWKV Robustness Through Corruption Augmentation: Cross-Dataset Evaluation and a Lighting-Focused Ablation}
+\author{\begin{tabular}{@{}c@{\hspace{\columnsep}}c@{}}
+\makebox[\columnwidth][c]{\shortstack[t]{\normalfont\normalsize Muhammad Abdullah\\\normalfont\small\itshape Department of Artificial Intelligence and Data Science\\\normalfont\small\itshape FAST-NUCES Islamabad\\\normalfont\small Islamabad, Pakistan\\\normalfont\small 23i-2641}} & \makebox[\columnwidth][c]{\shortstack[t]{\normalfont\normalsize Taha Khan\\\normalfont\small\itshape Department of Artificial Intelligence and Data Science\\\normalfont\small\itshape FAST-NUCES Islamabad\\\normalfont\small Islamabad, Pakistan\\\normalfont\small 23i-2647}}\\[12pt]
+\makebox[\columnwidth][c]{\shortstack[t]{\normalfont\normalsize Rehan Ahmad\\\normalfont\small\itshape Department of Artificial Intelligence and Data Science\\\normalfont\small\itshape FAST-NUCES Islamabad\\\normalfont\small Islamabad, Pakistan\\\normalfont\small 23i-2551}} &
+\end{tabular}}
+\maketitle
+
+\begin{abstract}
+Accurate crack segmentation on a clean benchmark does not establish robustness to poor illumination or a change of dataset. We study these limitations in an adapted implementation of SCRWKV using a controlled comparison of three training policies: no augmentation, combined corruption augmentation, and lighting-only augmentation. All models use the same architecture, loss, random seed, and 26-epoch training schedule on 987 TUT images. Checkpoints are selected using 139 clean validation images; evaluation uses 282 TUT test images and 237 unseen DeepCrack test images without target-data training. Combined augmentation improves clean TUT F1 from 0.8201 to 0.8347 and DeepCrack F1 from 0.7471 to 0.7730. Lighting-only augmentation reaches 0.7854 on DeepCrack, 0.7898 under severe low light, and 0.7760 under shadow, while combined augmentation retains the highest clean and noisy-image F1. These results suggest a useful trade-off between targeted lighting robustness and broader corruption coverage. The study is exploratory: it uses one seed, synthetic stress tests, and a PyTorch operator replacement rather than an exact reproduction of the original CUDA implementation.
+\end{abstract}
+\begin{IEEEkeywords}
+crack segmentation, SCRWKV, corruption robustness, cross-dataset evaluation, data augmentation, ablation study.
+\end{IEEEkeywords}
+
+\section{Introduction and Problem Definition}
+Crack segmentation assigns a structural-defect label to each image pixel. Practical inspection is difficult because cracks may be thin, curved, weakly contrasted, or visually similar to surface texture. A model that succeeds on its source benchmark may still miss defects when the same surface is darkened or when a new dataset changes material, camera, annotation style, and scene composition. For an inspection pipeline, these failures matter even if average clean-image performance is high.
+
+SCRWKV combines structural feature extraction with RWKV-style global aggregation and a lightweight decoder~\cite{scrwkv}. Its reported benchmark results motivate its use as the baseline methodology in this project. Our question is narrower than recreating its complete multi-dataset comparison: \emph{can training-level corruption exposure improve an adapted SCRWKV baseline, and is targeted lighting augmentation sufficient to obtain the most important gains?}
+
+We distinguish source robustness from cross-dataset generalization. In the first setting, the source test image is deliberately degraded while its annotation is retained. In the second, a TUT-trained model is evaluated on the independent DeepCrack test split without updating its weights. An improvement in one setting does not automatically imply an improvement in the other. Consequently, both are evaluated with an unchanged prediction threshold and a common metric implementation.
+
+The contribution is an empirical robustness study rather than a new network architecture. We first quantify where the unaugmented baseline fails. We then compare a four-family corruption policy against a lighting-only policy, while holding architecture and optimization settings fixed. Finally, we examine their clean-validation behavior and frozen cross-dataset performance. The resulting evidence separates a large illumination-related gain from the smaller clean-image gain and exposes the noise-robustness trade-off of the targeted policy.
+
+Our claims are restricted to the completed experiments. We do not claim state-of-the-art performance, model compression, statistical significance, or exact equivalence to the paper's CUDA operator. The lighting-only experiment was conducted after inspecting the original comparison, so it is explicitly a follow-up exploratory ablation.
+
+\section{Literature Review}
+\subsection{Assigned Baseline: SCRWKV}
+SCRWKV is the assigned baseline paper and the methodological starting point of this project~\cite{scrwkv}. It combines a Structure-Field Encoder (SFE), Adaptive Multi-scale Cascaded Modulator (AMCM), Structure-Calibrated Insight Units (SCIU), and a Cross-Scale Harmonic Fusion (CSHF) decoder. GBST is intended to provide geometry-guided interaction, while DSCD modulates the Dy-WKV decay. These mechanisms aim to preserve irregular crack structure with efficient global modeling. Our study retains the released architecture and segmentation objective, then investigates the effect of training exposure on robustness.
+
+The paper's benchmark accuracy does not establish how our adapted checkpoint behaves under a fixed synthetic lighting stress or TUT-to-DeepCrack transfer. We therefore treat corruption robustness and cross-dataset performance as empirical questions. The baseline adaptation and its differences from the assigned paper are disclosed in Section~\ref{sec:baseline}; no exact reproduction or uniform superiority is claimed. The assigned manuscript is cited in its supplied arXiv version, separately from the verified published related work below.
+
+\subsection{Published Segmentation and Crack-Detection Methods}
+U-Net combines a contracting path, expanding path and skip connections for accurate localization~\cite{unet}. Although originally developed for biomedical images, it illustrates the importance of combining semantic context with fine detail. We review it as architectural background rather than as an additional trained comparator.
+
+Liu et al.'s DeepCrack learns crack representations through hierarchical feature learning~\cite{deepcrack}. Its dataset supplies annotated cracks across multiple scenes and scales. Yang et al.'s Feature Pyramid and Hierarchical Boosting Network (FPHBN) combines multi-scale context and hierarchical boosting for pavement crack detection~\cite{fphbn}. These studies motivate crack-pixel F1 and IoU rather than background-dominated accuracy. We use the Liu et al. dataset for target-domain evaluation, without training a DeepCrack architecture or using its training split.
+
+SCSegamba, published at CVPR 2025, uses structure-aware vision Mamba processing for crack segmentation~\cite{scsegamba}. Its scanning and fusion design exemplifies architectural modeling of irregular defects. In contrast, our intervention keeps SCRWKV's network fixed and modifies training inputs. The experiments therefore compare augmentation policies, not newly trained U-Net, FPHBN or SCSegamba models.
+
+\subsection{Global Modeling and Topological Evaluation}
+Vision-RWKV, published at ICLR 2025, adapts RWKV-style aggregation to visual perception with reduced spatial aggregation complexity~\cite{vrwkv}. It provides background for the global processing used in SCRWKV, but efficient aggregation alone does not demonstrate corruption robustness.
+
+The CVPR 2021 clDice work introduces a skeleton-based similarity measure and a differentiable topology-oriented loss for tubular structures~\cite{cldice}. It motivates connectivity-aware analysis of thin cracks. We do not implement clDice or report connectivity metrics, so visually improved continuity is not presented as a measured topological gain.
+
+\subsection{Corruption Robustness and Augmentation}
+Hendrycks and Dietterich's ICLR 2019 common-corruption benchmark distinguishes ordinary test accuracy from resistance to degraded input~\cite{corruptions}. This motivates our clean-versus-stress comparison. Corrupted TUT copies remain paired transformations of the original test photographs, not additional independent samples.
+
+AugMix, published at ICLR 2020, demonstrates augmentation-based robustness and uncertainty improvement in classification~\cite{augmix}. We use the general motivation rather than the complete algorithm: our policies choose one corruption at a time, without AugMix's mixture construction or consistency loss. Our contribution is the fixed-policy comparison and its crack-segmentation evidence, not invention of corruption augmentation.
+
+The ICCV 2021 study \emph{The Many Faces of Robustness} examines multiple out-of-distribution shifts and shows why success under one shift should not be assumed to transfer everywhere~\cite{manyfaces}. Accordingly, we evaluate both lighting stress and an independent dataset, and report the clean/noise-versus-lighting trade-off rather than universal superiority.
+
+\subsection{Domain Generalization and Study Positioning}
+MixStyle, published at ICLR 2021, mixes instance-level feature statistics to improve unseen-domain generalization~\cite{mixstyle}. It provides a contrast to our image-level augmentation intervention; no MixStyle module is added here. DeepCrack is used only for frozen evaluation, without target-label optimization or checkpoint selection.
+
+Together, the assigned paper and published related work motivate a focused study: quantify where the adapted baseline fails, test whether corruption exposure reduces that failure, and compare broad versus lighting-focused policies. The follow-up ablation is exploratory and not frequency-matched per corruption family. Its value is the documented comparison under the same architecture, source split and training schedule, rather than a claim of architectural novelty.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/methodology.pdf}
+\caption{Experimental methodology. The three branches differ only in their training augmentation policy. Every branch uses the same SCRWKV architecture and validation rule. DeepCrack is strictly a frozen target-domain evaluation. Baseline and combined weights are reused unchanged in the lighting-only follow-up.}
+\label{fig:method}
+\end{figure*}
+
+
+\section{Baseline Methodology and System Architecture}
+\label{sec:baseline}
+\subsection{Network and Objective}
+An RGB image is resized to $512\times512$ and normalized to $[-1,1]$. The authors' model builder constructs the SFE backbone and CSHF decoder. Multi-scale features are fused into a single-channel logit map, and a sigmoid converts logits into crack probabilities. The training objective is the released weighted BCE--Dice loss:
+\begin{equation}
+\mathcal L=0.25\,\mathcal L_{\mathrm{BCEWithLogits}}+0.75\,\mathcal L_{\mathrm{Dice}}.
+\label{eq:loss}
+\end{equation}
+The Dice term is applied to sigmoid probabilities; the BCE term receives logits. Architecture and loss are identical for all three policies. The loaded model has \textbf{2,038,309 parameters}. The base paper reports 1.22M; we preserve the measured implementation count and do not treat the two counts as interchangeable. No FLOP, latency, or compression improvement is claimed.
+
+\subsection{Adaptation and Reproduction Boundary}
+The source is pinned to commit \texttt{f3a1063} (full identifier in~\cite{code}). Its CUDA WKV extension is replaced by a differentiable PyTorch implementation for the Kaggle environment. A small forward check against a quadratic mathematical reference records a maximum absolute difference of approximately $4.47\times10^{-7}$. This is not a direct equivalence test against the original CUDA forward and backward passes.
+
+The replacement follows the released kernel's channel-wise decay access when the Python path supplies a token-dependent decay tensor. It therefore should not be described as a verified implementation of every dynamic mechanism in the paper. In addition, we use 26 rather than 50 epochs and an explicitly defined sigmoid evaluation protocol. Our baseline is consequently an \emph{adapted released-code baseline}; its role is a consistent reference for our policy comparison, not an exact reconstruction of the paper's numerical results.
+
+
+
+
+\section{Dataset Description}
+\subsection{Source and Target Splits}
+We use the official TUT split~\cite{tut}: 987 training, 139 validation, and 282 test images. The dataset includes diverse structural backgrounds. The splits are preserved rather than recreated by mixing images. Every image is paired with its binary crack mask. Training uses only TUT training data; the clean validation split selects a checkpoint independently for each policy.
+
+DeepCrack contains 537 images with a public 300/237 train/test division~\cite{deepcrack}. Only the 237-image test split enters our quantitative target-domain evaluation. Its training images are not used for optimization, calibration, augmentation fitting, or threshold selection. Labels are used only to compute final evaluation metrics. Dataset source, split size, and role are summarized in Table~\ref{tab:data}.
+
+\begin{table}[!t]
+\caption{Data roles. Corrupted TUT copies are paired stress conditions, not additional independent photographs.}
+\label{tab:data}
+\centering
+\begin{tabular}{@{}lrl@{}}
+\toprule
+Subset & Images & Role\\\midrule
+TUT train & 987 & Weight optimization\\
+TUT validation & 139 & Checkpoint selection\\
+TUT clean test & 282 & Source-domain test\\
+TUT stress copies & $3\times282$ & Robustness tests\\
+DeepCrack test & 237 & Unseen target test\\\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Preprocessing and Integrity Checks}
+Images and masks are resized with bicubic interpolation to match the inherited preprocessing. Masks are then thresholded at 127 to obtain binary labels. This mask-resizing choice can affect very thin structures and is retained consistently rather than silently changed between models. RGB channels are scaled and normalized with mean and standard deviation 0.5.
+
+Decoded-image hashes detect identical images across TUT splits and between TUT training/validation and the DeepCrack test set. No exact source train/validation overlap is found among the 237 target images. The follow-up also matches TUT image names and decoded hashes to the previous run, verifies the same DeepCrack image list, and records current mask hashes. These checks do not exclude near-duplicate scenes or establish historical mask identity where the old manifest contains no mask hash. Public data are credited to their creators; DeepCrack use is limited to its stated research/educational conditions~\cite{deepcrackdata}.
+
+\section{Failure Analysis and Limitation Exploration}
+The baseline has clean TUT F1 of 0.8201. Under low light, this falls to 0.4354, a reduction of 38.46 percentage points; under shadow it falls to 0.5090, a reduction of 31.11 points. Noise produces a much smaller reduction to 0.8083. The selected stress tests therefore expose an illumination-related weakness, rather than a uniform collapse under every corruption.
+
+The precision/recall decomposition is informative. Under low light, baseline precision remains 0.7845 but recall falls to 0.3014. Under shadow, recall is 0.3672. This indicates that missed crack pixels are a major component of the observed failure. Reduced crack/background contrast is a plausible explanation, but we do not claim an internal causal diagnosis of a particular SCRWKV module.
+
+Cross-dataset performance exposes a second limitation. Without target-domain training, baseline F1 on DeepCrack is 0.7471, below its clean TUT score. This transfer gap motivates evaluating the augmentation policies on both source and target data, rather than assuming that robustness to synthetic changes implies broader generalization.
+
+\section{Proposed Solution and System Improvement}
+\subsection{Three Controlled Training Policies}
+\textbf{B: baseline} uses no added corruption. \textbf{C: combined} leaves an image unchanged with probability 0.4; otherwise it chooses uniformly among low light, shadow, Gaussian noise, and Gaussian blur. \textbf{L: lighting only} uses the same overall 0.6 application probability but chooses equally between low light and shadow. Augmentation alters only the RGB image; its segmentation target is unchanged. All other training choices remain fixed.
+
+The new lighting-only model is initialized from scratch with seed 42. It is not fine-tuned from either earlier checkpoint. The baseline and combined checkpoints are imported unchanged, with checksum verification, avoiding unequal additional training for the reused models.
+
+
+
+
+\subsection{Transform Definitions and Ablation Interpretation}
+For a training corruption, severity $s$ is sampled uniformly from $[0.15,0.75]$. Given intensity $I\in[0,255]$, low light is generated by
+\begin{equation}
+I'=255\left(\frac I{255}\right)^{1+2.5s}(1-0.5s).
+\end{equation}
+Shadow multiplies pixels by a smooth random half-plane field with maximum attenuation $0.75s$. Noise adds zero-mean Gaussian perturbations with standard deviation $5+30s$ on the 0--255 scale. Blur uses a Gaussian filter with standard deviation $0.5+2s$. Outputs are clipped to valid intensities. The transformation functions and training severity ranges are shared between C and L.
+
+At test time, low light, shadow, and noise use a fixed severity of $s=1$ and deterministic per-image seeds. Test severity is thus outside the training severity interval, although the corruption families themselves are seen during training. Blur is part of C's training policy but is not a reported final stress condition in this study. We make no claim of improvement on an unmeasured blur test.
+
+Table~\ref{tab:policy} makes an important ablation qualification explicit: keeping the overall application probability fixed does not keep exposure to each family fixed. Lighting-only doubles the probability of each lighting family. Our experiment compares complete \emph{policies}; it does not isolate the effect of removing noise/blur while holding lighting frequency constant.
+
+\begin{table}[!t]
+\caption{Unconditional probability per training image. L is a lighting-focused policy, not a per-family-frequency-matched ablation.}
+\label{tab:policy}
+\centering
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Input presented & B & C & L\\\midrule
+Unchanged & 1.00 & 0.40 & 0.40\\
+Low light & 0 & 0.15 & 0.30\\
+Shadow & 0 & 0.15 & 0.30\\
+Noise & 0 & 0.15 & 0\\
+Blur & 0 & 0.15 & 0\\\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Implementation Details}
+\subsection{Training, Selection, and Saved Artifacts}
+Each model is trained for 26 epochs at batch size 1, with FP32 arithmetic, AdamW~\cite{adamw}, initial learning rate $5\times10^{-4}$, weight decay 0.01, and seed 42. The implemented linear polynomial schedule is
+\begin{equation}
+\eta_e=(\eta_0-\eta_{\min})(1-e/E)+\eta_{\min},
+\end{equation}
+where $e=0,\ldots,E-1$, $E=26$, and $\eta_{\min}=10^{-6}$. This is the recorded schedule; it is not retrospectively changed to the paper's 50-epoch schedule. A separate seeded loader generator determines sample order, and the augmentation RNG depends on the seed, epoch, and sample index.
+
+After each completed epoch, clean TUT validation mIoU determines whether to save the best checkpoint. Selected epochs are 20 for B, 24 for C, and 23 for L. Test metrics never select an epoch. Atomic checkpoint writes preserve the last completed epoch for resuming, while best-model state, configuration, histories, and checksums are stored for reproducibility.
+
+B and C train concurrently, one per Tesla T4, with a recorded total session duration of 3.41 hours including evaluation and packaging. The lighting follow-up uses one T4 and records 3.61 hours including re-evaluation of all three models. The environment reports Python 3.13.16, PyTorch 2.11.0+cu130, MMCV 1.7.2 Python modules, and timm 1.0.30. These differ from the paper's historical environment and are recorded rather than presented as identical.
+
+\subsection{Evaluation Metrics and Frozen Protocol}
+With true positives $TP$, false positives $FP$, and false negatives $FN$, precision and recall are
+\begin{equation}
+P=\frac{TP}{TP+FP},\quad R=\frac{TP}{TP+FN},\quad
+F_1=\frac{2PR}{P+R}.
+\end{equation}
+We also report crack IoU and binary mIoU:
+\begin{align}
+\mathrm{IoU}_{c}&=\frac{TP}{TP+FP+FN},\\
+\mathrm{mIoU}&=\tfrac12(\mathrm{IoU}_{c}+\mathrm{IoU}_{b}).
+\end{align}
+Counts are aggregated over the evaluated split. F1 and mIoU use sigmoid threshold 0.5 after probability quantization. ODS maximizes aggregate F1 over the implementation's 100 quantized thresholds; OIS averages each image's best F1. These descriptive threshold sweeps do not tune the fixed-threshold F1. Re-evaluating B and C reproduces all ten previous condition-level records to floating-point precision, supporting consistency of the reused weights and protocol.
+
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/validation_curves.pdf}
+\caption{Clean validation loss and F1 over 26 epochs. C and L use corrupted training inputs, but every validation curve uses the same clean split. Curves are descriptive single-seed observations.}
+\label{fig:curves}
+\end{figure*}
+
+
+\section{Experiments, Comparative Evaluation and Results}
+\begin{table*}[!t]
+\centering
+\caption{Frozen test results. All models train only on TUT. Each cell shows F1 / mIoU; bold marks the highest recorded value in its row. No confidence intervals or significance claims are implied.}
+\label{tab:main}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Test condition & $n$ & Baseline B & Combined C & Lighting-only L\\\midrule
+TUT clean &282&0.8201 / 0.8426&\textbf{0.8347 / 0.8535}&0.8332 / 0.8523\\
+DeepCrack unseen &237&0.7471 / 0.7875&0.7730 / 0.8052&\textbf{0.7854 / 0.8138}\\
+TUT low light &282&0.4354 / 0.6285&0.7739 / 0.8095&\textbf{0.7898 / 0.8205}\\
+TUT shadow &282&0.5090 / 0.6610&0.7558 / 0.7976&\textbf{0.7760 / 0.8112}\\
+TUT noise &282&0.8083 / 0.8340&\textbf{0.8228 / 0.8446}&0.8159 / 0.8394\\\bottomrule
+\end{tabular}
+\end{table*}
+\vspace{3pt}
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figures/f1_comparison.pdf}
+\caption{Policy comparison on clean, cross-dataset and fixed-corruption tests. The largest baseline failures are illumination-related. L is strongest on DeepCrack and the lighting tests; C retains the highest clean/noise F1.}
+\label{fig:bars}
+\end{figure*}
+
+\subsection{Clean and Cross-Dataset Performance}
+Table~\ref{tab:main} shows that both augmented models exceed B under every evaluated condition. On clean TUT, C improves F1 by 1.46 percentage points and L by 1.31 points. The clean advantage of C over L is only 0.15 points; a single seed is insufficient to establish that such a small difference is reliable.
+
+On unseen DeepCrack, C reaches 0.7730 and L reaches 0.7854, compared with 0.7471 for B. L's gain is 3.82 F1 points over B and 1.23 over C. The source-to-target F1 difference decreases from 7.29 points for B to 6.17 for C and 4.78 for L. These are measured transfer differences under our fixed protocol, not evidence of target-domain adaptation: no DeepCrack example updates model weights.
+
+\subsection{Illumination Robustness and Recall}
+Low-light F1 improves by 33.84 points with C and 35.43 with L. Shadow F1 improves by 24.68 and 26.70 points respectively. Under low light, recall rises from 0.3014 to 0.7537 with C and 0.7910 with L, while precision stays near 0.79. Thus, the improvement largely reflects recovering missed crack pixels rather than merely producing many additional positives at low precision.
+
+The severe-lighting results support targeted exposure as a useful intervention for this trained baseline. However, they do not identify whether the L--C difference is caused by removing unrelated corruptions, doubling lighting frequency, or stochastic optimization. A frequency-matched policy is required to separate these explanations.
+
+\subsection{Noise Trade-off}
+C has the highest noisy-image F1, 0.8228, against 0.8159 for L. This is consistent with its direct noise exposure during training, but is not a proof of causality from one run. L still exceeds B's 0.8083. The outcome favors a conditional conclusion: lighting-focused augmentation is effective for the targeted conditions and observed transfer test, while broader coverage retains an advantage on noise. There is no single policy that dominates every condition.
+
+
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth,height=154mm,keepaspectratio]{figures/qualitative_selected.pdf}
+\caption{Qualitative comparison: first two sorted TUT low-light examples (top) and first two sorted DeepCrack test examples (bottom). Panels are taken unchanged from the recorded prediction grids. They are selected by file order, not by the size of a model's improvement; they are illustrative, not a representative random sample.}
+\label{fig:qual}
+\end{figure*}
+
+\subsection{Qualitative Failure-Case Comparison}
+Figure~\ref{fig:qual} complements the aggregate metrics with a fixed selection rule. In the darkened TUT examples, the baseline misses substantial portions of thin crack trajectories, whereas the augmented predictions recover more of the annotated structure. This is visually consistent with the recall changes reported above. All methods still make local boundary and continuity errors; the masks are not identical to ground truth.
+
+The DeepCrack panels show behavior on images that did not enter weight optimization. Individual examples need not rank the methods in the same order as the aggregate metric. A model can improve dataset-level F1 while producing worse boundaries in a particular patch, so the figure is not used to establish the numerical ranking. No topology-specific metric was computed; visual continuity must not be described as a measured connectivity improvement.
+
+\subsection{Learning Behavior and Generalization Gaps}
+At the selected checkpoints, B has clean training F1 of 0.8291 and validation F1 of 0.7669. The corresponding scores are 0.8140 and 0.7818 for C, and 0.8108 and 0.7762 for L. The gaps are therefore 6.21, 3.21, and 3.47 points. Both augmented policies show a smaller gap than the baseline while attaining higher validation F1. This is consistent with a regularization benefit, not a guarantee of no overfitting.
+
+The validation curves in Fig.~\ref{fig:curves} show improvement followed by a plateau, with fluctuations late in training. Selecting the best validation epoch avoids automatically using the lowest-training-loss checkpoint. Augmented training loss is computed on a different input distribution from clean validation loss; their raw values are not a like-for-like overfitting diagnostic. For that reason, clean training metrics are separately recomputed at each selected checkpoint. Test scores exceeding validation scores do not establish leakage: the two splits may differ in difficulty, although scene-level overlap remains a limitation of the audit.
+
+
+
+
+\section{Discussion, Trade-offs and Remaining Limitations}
+\subsection{What the Evidence Supports}
+The completed comparison supports training-level robustness improvement within an adapted SCRWKV pipeline. A large lighting failure is measured, a targeted intervention is implemented, and a broader policy provides a useful comparator. The cross-dataset test strengthens the study beyond evaluating only synthetic copies of source images. Existing B/C weights remain unchanged during the ablation, and their numerical recheck helps rule out an accidental protocol change between sessions.
+
+The work does not establish architectural novelty or efficiency improvement. Every model has the same 2,038,309 parameters, and inference uses the same network. The original paper's TUT F1/mIoU of 0.8428/0.8512 provides context only: different operators, training duration, selection details, and prediction processing prevent a direct claim that our method beats the paper~\cite{scrwkv}. A university research contribution can instead be the documented failure analysis, policy trade-off, and reproducible transfer experiment.
+
+\subsection{Limits of the Study}
+First, all experiments use one seed. No seed-variation estimate, bootstrap interval, or significance test is available. Small clean/noise differences should therefore remain provisional. Second, test families overlap training families, and only one severity per reported stress condition is evaluated. We test more severe inputs, not a comprehensive unseen-corruption benchmark.
+
+Third, the lighting-only experiment follows inspection of earlier test outcomes. It is exploratory; confirmation should use an untouched test set and a preregistered policy. Fourth, C and L differ in per-family exposure probability. A probability-0.3 lighting-only control would preserve the old lighting frequencies, helping distinguish frequency from policy composition.
+
+Fifth, identical-image hashes do not exclude related scenes, resized duplicates, or annotation-style differences between datasets. Sixth, synthetic lighting does not fully represent exposure changes, sensor noise, motion, and mixed environmental effects in field inspection. Finally, the PyTorch WKV replacement lacks original-CUDA backward equivalence verification. These limits restrict attribution to the assigned paper's complete method. Interactive deployment, topology metrics, multi-seed replication, and model compression remain future work rather than completed results.
+
+\section{Conclusion and Future Work}
+We compared three training policies for an adapted SCRWKV model. Both augmented policies improve the baseline across five conditions. Lighting-only gives the highest observed DeepCrack, low-light and shadow F1; combined augmentation gives the highest clean and noisy-image F1. This is a policy trade-off, not uniform superiority. Future work should test frequency-matched augmentation, multiple seeds, independent target data, and original-operator equivalence. The saved checkpoints, histories and evaluation artifacts support reproduction of these observations.
+
+
+\IEEEtriggeratref{8}
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+
+\end{document}

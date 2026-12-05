@@ -1,0 +1,52 @@
+[
+  {
+    "model": "baseline",
+    "condition": "TUT_clean",
+    "max_absolute_metric_difference": 0.0
+  },
+  {
+    "model": "baseline",
+    "condition": "DeepCrack_unseen",
+    "max_absolute_metric_difference": 0.0
+  },
+  {
+    "model": "baseline",
+    "condition": "TUT_lowlight",
+    "max_absolute_metric_difference": 5.551115123125783e-17
+  },
+  {
+    "model": "baseline",
+    "condition": "TUT_shadow",
+    "max_absolute_metric_difference": 5.551115123125783e-17
+  },
+  {
+    "model": "baseline",
+    "condition": "TUT_noise",
+    "max_absolute_metric_difference": 0.0
+  },
+  {
+    "model": "improved",
+    "condition": "TUT_clean",
+    "max_absolute_metric_difference": 0.0
+  },
+  {
+    "model": "improved",
+    "condition": "DeepCrack_unseen",
+    "max_absolute_metric_difference": 0.0
+  },
+  {
+    "model": "improved",
+    "condition": "TUT_lowlight",
+    "max_absolute_metric_difference": 0.0
+  },
+  {
+    "model": "improved",
+    "condition": "TUT_shadow",
+    "max_absolute_metric_difference": 0.0
+  },
+  {
+    "model": "improved",
+    "condition": "TUT_noise",
+    "max_absolute_metric_difference": 0.0
+  }
+]

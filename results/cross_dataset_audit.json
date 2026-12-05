@@ -1,0 +1,6 @@
+{
+  "original_test": 237,
+  "evaluated_test": 237,
+  "exact_source_train_val_overlaps_excluded": [],
+  "caveat": "Decoded identical-image check only, not a near-duplicate/scene audit"
+}
